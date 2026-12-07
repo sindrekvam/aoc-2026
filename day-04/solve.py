@@ -5,45 +5,56 @@ import argparse
 import numpy as np
 
 
-def split_and_truncate(barcode, previous_valid_value=0):
+def split_and_truncate(barcode: str, previous_valid_value=None):
 
-    # Check if there is an odd number of values
-    is_odd = len(barcode) % 2
-    # In case of odd, ensure that the first half gets the extra value
-    mid = (len(barcode) + 1) // 2
+    print(barcode)
+
+    # If we have a unique string with no wildcards
+    # return the size
+    if len(barcode) == len("".join(set(barcode))):
+        if "?" not in barcode:
+            return len(barcode)
+
+    # Ensure we get a even barcode
+    if len(barcode) % 2 != 0:
+        barcode += "?"
+
+    # Split in two to see if we can merge the halves
+    mid = len(barcode) // 2
     first_half, second_half = (
         np.array(list(barcode[:mid])),
         np.array(list(barcode[mid:])),
     )
-    print(first_half, second_half)
 
     # Find all common parts or values that atleast contain one wildcard ("?")
     wildcard_idx = (
         (first_half == "?") | (second_half == "?") | (first_half == second_half)
     )
 
-    print(wildcard_idx)
-
-    # TODO: Add a check in the case where another substring works
-
-    # Check if there are no collisions if we were to overlap the two halves.
-    if is_odd:
-        no_collisions = np.all(wildcard_idx[:-1])
-    else:
-        no_collisions = np.all(wildcard_idx)
-
-    # If there are no collisions, combine and check if an even smaller part works...
-    if no_collisions:
+    # If there are no collisions, combine into a single barcode and perform split again
+    if np.all(wildcard_idx):
         # Check if we have halved as many times as possible
         if len(wildcard_idx) == 1:
             return 1
 
+        previous_valid_value = len(wildcard_idx)
+
+        # Combine and check if more patterns
         combined_halves = first_half[:]
         for idx in range(len(second_half)):
             if first_half[idx] == "?":
                 combined_halves[idx] = second_half[idx]
 
-        return split_and_truncate(combined_halves, len(wildcard_idx))
+        # TODO: I am doing too much truncation:
+        # ??y?r -> ?ry -> -> yr 2 values, but that is not possible, the space is removed
+        return split_and_truncate("".join(combined_halves), previous_valid_value)
+
+    # If there are collisions increase the size to see if there are repeating patterns elsewhere
+    if previous_valid_value is None and (len(wildcard_idx) > 1):
+        return split_and_truncate(barcode + "?", previous_valid_value)
+
+    # If no new valid values are found, return old ones
+    return previous_valid_value
 
 
 def solution1(data):
@@ -51,11 +62,10 @@ def solution1(data):
 
     total = 0
     for barcode in data:
+        print("----")
         value = split_and_truncate(barcode)
+        print(value)
         total += value
-
-        print(value, total)
-        print("-------")
 
     return total
 
